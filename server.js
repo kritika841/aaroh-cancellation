@@ -154,6 +154,25 @@ app.post("/api/cancel-order", async (req, res) => {
     return res.status(404).json({ error: "Order not found" });
   }
 
+  // ── Add "cancellation" tag to indicate an attempt ──
+  try {
+    await adminGraphql(
+      `#graphql
+      mutation addCancellationTag($id: ID!, $tags: [String!]!) {
+        tagsAdd(id: $id, tags: $tags) {
+          userErrors {
+            field
+            message
+          }
+        }
+      }`,
+      { id: orderGid, tags: ["cancellation"] }
+    );
+  } catch (err) {
+    console.error("[cancel-order] Failed to add cancellation tag:", err);
+    // Proceed even if tagging fails
+  }
+
   // ── Validation 2: Not already cancelled ──
   if (order.cancelledAt) {
     return res.status(400).json({ error: "Order is already cancelled" });
