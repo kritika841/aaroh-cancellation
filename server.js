@@ -1,63 +1,16 @@
-/**
- * api.cancel-order.jsx
- *
- * POST /api/cancel-order
- *
- * Accepts { orderId } in the request body.
- * Verifies the Shopify checkout session token from the Authorization header.
- * Validates the order (exists, not cancelled, within 1 hour, not fulfilled).
- * Calls the Shopify Admin GraphQL orderCancel mutation.
- * Returns { success: true } or { error: "..." }.
- *
- * Called from the cancel-order-button checkout UI extension on the Thank You page.
- * Store: Aaroh (k21a71-xk.myshopify.com) — COD only, no refund logic.
- */
-
+import express from "express";
+import cors from "cors";
 import { jwtVerify } from "jose";
 
-// ─── CORS helpers ────────────────────────────────────────────────────────────
+const app = express();
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-  "Access-Control-Max-Age": "86400",
-};
+// Enable CORS for all routes (important for checkout UI extensions)
+app.use(cors());
 
-function corsResponse(body, status = 200, extraHeaders = {}) {
-  return new Response(body, {
-    status,
-    headers: {
-      "Content-Type": "application/json",
-      ...CORS_HEADERS,
-      ...extraHeaders,
-    },
-  });
-}
-
-function jsonOk(data) {
-  return corsResponse(JSON.stringify(data), 200);
-}
-
-function jsonError(message, status) {
-  return corsResponse(JSON.stringify({ error: message }), status);
-}
+// Parse JSON bodies
+app.use(express.json());
 
 // ─── Session token verification ───────────────────────────────────────────────
-
-/**
- * Verifies the Shopify checkout extension session token (JWT, HS256).
- *
- * Checkout extension tokens are signed with the app's SHOPIFY_API_SECRET.
- * Claims we check:
- *   - exp  : token must not be expired (jose checks automatically)
- *   - aud  : must contain the app's API key (SHOPIFY_API_KEY)
- *   - dest : must contain the store domain
- *
- * Reference:
- *   https://shopify.dev/docs/api/checkout-ui-extensions/latest/target-apis/platform-apis/session-token-api
- *   https://shopify.dev/docs/apps/auth/session-tokens/app-bridge-session-tokens
- */
 async function verifySessionToken(authHeader) {
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     throw new Error("Missing or malformed Authorization header");
@@ -83,7 +36,7 @@ async function verifySessionToken(authHeader) {
   const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
   if (!aud.includes(apiKey)) {
     throw new Error(
-      `Token audience mismatch: got [${aud.join(", ")}], expected ${apiKey}`,
+      `Token audience mismatch: got [${aud.join(", ")}], expected ${apiKey}`
     );
   }
 
@@ -91,7 +44,7 @@ async function verifySessionToken(authHeader) {
   const dest = payload.dest || payload.iss || "";
   if (!dest.includes(storeDomain)) {
     throw new Error(
-      `Token destination mismatch: got ${dest}, expected domain containing ${storeDomain}`,
+      `Token destination mismatch: got ${dest}, expected domain containing ${storeDomain}`
     );
   }
 
@@ -99,7 +52,6 @@ async function verifySessionToken(authHeader) {
 }
 
 // ─── GID normalisation ────────────────────────────────────────────────────────
-
 function toOrderGid(rawId) {
   if (!rawId) throw new Error("orderId is required");
   const s = String(rawId);
@@ -110,7 +62,6 @@ function toOrderGid(rawId) {
 }
 
 // ─── Admin GraphQL helper ─────────────────────────────────────────────────────
-
 const API_VERSION = "2026-07"; // Latest stable as of July 2026 (ApiVersion.July26)
 
 async function adminGraphql(query, variables = {}) {
@@ -134,7 +85,7 @@ async function adminGraphql(query, variables = {}) {
   if (!response.ok) {
     const text = await response.text();
     throw new Error(
-      `Shopify Admin API HTTP ${response.status}: ${text.slice(0, 200)}`,
+      `Shopify Admin API HTTP ${response.status}: ${text.slice(0, 200)}`
     );
   }
 
@@ -149,35 +100,19 @@ async function adminGraphql(query, variables = {}) {
 }
 
 // ─── Main action ──────────────────────────────────────────────────────────────
-
-// React Router uses `action` for non-GET requests and `loader` for GET.
-// This route is API-only (no UI), so we only export `action`.
-export const action = async ({ request }) => {
-  // ── Handle CORS preflight ──
-  if (request.method === "OPTIONS") {
-    return corsResponse(null, 200);
-  }
-
-  // ── Only accept POST ──
-  if (request.method !== "POST") {
-    return jsonError("Method not allowed", 405);
-  }
-
-  // ── Step 3: Verify session token FIRST ──
+app.post("/api/cancel-order", async (req, res) => {
+  // ── Step 1: Verify session token ──
   try {
-    await verifySessionToken(request.headers.get("Authorization"));
+    await verifySessionToken(req.headers.authorization);
   } catch (err) {
     console.error("[cancel-order] Session token verification failed:", err.message);
-    return jsonError("Unauthorized: " + err.message, 401);
+    return res.status(401).json({ error: "Unauthorized: " + err.message });
   }
 
   // ── Parse body ──
-  let orderId;
-  try {
-    const body = await request.json();
-    orderId = body.orderId;
-  } catch {
-    return jsonError("Invalid JSON body", 400);
+  const orderId = req.body?.orderId;
+  if (!orderId) {
+    return res.status(400).json({ error: "Missing orderId" });
   }
 
   // ── Normalize orderId to GID ──
@@ -185,7 +120,7 @@ export const action = async ({ request }) => {
   try {
     orderGid = toOrderGid(orderId);
   } catch (err) {
-    return jsonError(err.message, 400);
+    return res.status(400).json({ error: err.message });
   }
 
   // ── Query order from Shopify ──
@@ -201,22 +136,22 @@ export const action = async ({ request }) => {
           displayFulfillmentStatus
         }
       }`,
-      { id: orderGid },
+      { id: orderGid }
     );
     order = data?.order;
   } catch (err) {
     console.error("[cancel-order] Order query failed:", err);
-    return jsonError("Failed to retrieve order: " + err.message, 500);
+    return res.status(500).json({ error: "Failed to retrieve order: " + err.message });
   }
 
   // ── Validation 1: Order exists ──
   if (!order) {
-    return jsonError("Order not found", 404);
+    return res.status(404).json({ error: "Order not found" });
   }
 
   // ── Validation 2: Not already cancelled ──
   if (order.cancelledAt) {
-    return jsonError("Order is already cancelled", 400);
+    return res.status(400).json({ error: "Order is already cancelled" });
   }
 
   // ── Validation 3: Within 1-hour window ──
@@ -226,7 +161,9 @@ export const action = async ({ request }) => {
   const ONE_HOUR_MS = 60 * 60 * 1000;
 
   if (elapsedMs > ONE_HOUR_MS) {
-    return jsonError("Cancellation window expired (orders can only be cancelled within 1 hour of placement)", 400);
+    return res.status(400).json({
+      error: "Cancellation window expired (orders can only be cancelled within 1 hour of placement)",
+    });
   }
 
   // ── Validation 4: Not being fulfilled ──
@@ -237,19 +174,12 @@ export const action = async ({ request }) => {
     fulfillmentStatus !== null &&
     fulfillmentStatus !== undefined
   ) {
-    return jsonError(
-      `Order already being fulfilled (status: ${fulfillmentStatus}), cannot cancel`,
-      400,
-    );
+    return res.status(400).json({
+      error: `Order already being fulfilled (status: ${fulfillmentStatus}), cannot cancel`,
+    });
   }
 
   // ── Call orderCancel mutation ──
-  // NOTE on API changes:
-  //   - In API version 2025-07+, the `refund` boolean was replaced by `refundMethod`.
-  //   - For a COD store with no refund needed, we intentionally omit `refundMethod`.
-  //   - `restock: true` returns inventory to stock.
-  //   - `notifyCustomer: false` — no payment notification (COD).
-  //     Set to true if you want Shopify to send a cancellation email.
   try {
     const cancelData = await adminGraphql(
       `#graphql
@@ -272,27 +202,38 @@ export const action = async ({ request }) => {
           }
         }
       }`,
-      { orderId: orderGid },
+      { orderId: orderGid }
     );
 
     const userErrors = cancelData?.orderCancel?.orderCancelUserErrors ?? [];
     if (userErrors.length > 0) {
       const msg = userErrors.map((e) => `${e.field}: ${e.message}`).join("; ");
       console.error("[cancel-order] orderCancel userErrors:", msg);
-      return jsonError("Cancellation failed: " + msg, 400);
+      return res.status(400).json({ error: "Cancellation failed: " + msg });
     }
   } catch (err) {
     console.error("[cancel-order] orderCancel mutation failed:", err);
-    return jsonError("Cancellation failed: " + err.message, 500);
+    return res.status(500).json({ error: "Cancellation failed: " + err.message });
   }
 
-  return jsonOk({ success: true });
-};
+  return res.json({ success: true });
+});
 
-// loader handles GET — return 405 for any GET to this API route
-export const loader = async ({ request }) => {
-  if (request.method === "OPTIONS") {
-    return corsResponse(null, 200);
-  }
-  return jsonError("Method not allowed", 405);
-};
+// ─── Minimal stub routes for required Shopify webhooks ────────────────────────
+app.post("/webhooks/app/uninstalled", (req, res) => {
+  // Stub for app uninstalled webhook
+  console.log("Received app/uninstalled webhook.");
+  res.sendStatus(200);
+});
+
+app.post("/webhooks/app/scopes_update", (req, res) => {
+  // Stub for scopes_update webhook
+  console.log("Received app/scopes_update webhook.");
+  res.sendStatus(200);
+});
+
+// Start the server
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Server listening on port ${PORT}`);
+});

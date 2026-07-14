@@ -6,14 +6,11 @@ EXPOSE 3000
 WORKDIR /app
 
 ENV NODE_ENV=production
-ENV DATABASE_URL="file:/tmp/dev.sqlite"
 
 COPY package.json package-lock.json* ./
 
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY . .
+COPY server.js ./
 
-RUN npm run build
-
-CMD ["npm", "run", "docker-start"]
+CMD ["npm", "start"]
