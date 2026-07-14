@@ -55,10 +55,15 @@ async function verifySessionToken(authHeader) {
 function toOrderGid(rawId) {
   if (!rawId) throw new Error("orderId is required");
   const s = String(rawId);
-  if (s.startsWith("gid://shopify/Order/")) return s;
-  // Numeric ID
-  if (/^\d+$/.test(s)) return `gid://shopify/Order/${s}`;
-  throw new Error(`Cannot parse orderId: ${s}`);
+  
+  // Extract just the trailing numeric ID regardless of the GID format
+  const numericId = s.split('/').pop();
+  
+  if (!/^\d+$/.test(numericId)) {
+    throw new Error(`Cannot parse numeric ID from orderId: ${s}`);
+  }
+  
+  return `gid://shopify/Order/${numericId}`;
 }
 
 // ─── Admin GraphQL helper ─────────────────────────────────────────────────────
