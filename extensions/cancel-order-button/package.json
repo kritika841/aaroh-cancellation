@@ -1,0 +1,11 @@
+{
+  "name": "cancel-order-button",
+  "version": "1.0.0",
+  "description": "Checkout UI Extension: Cancel Order button on the Thank You page",
+  "private": true,
+  "dependencies": {
+    "@shopify/ui-extensions": "2025.7.4",
+    "@shopify/ui-extensions-react": "2025.7.4",
+    "react-reconciler": "^0.29.2"
+  }
+}

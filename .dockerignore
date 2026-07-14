@@ -1,0 +1,7 @@
+.cache
+build
+node_modules
+.env
+*.sqlite
+prisma/*.db
+prisma/dev.db

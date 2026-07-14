@@ -1,0 +1,15 @@
+api_version = "2025-07"
+
+[[extensions]]
+type = "ui_extension"
+name = "cancel-order-button"
+handle = "cancel-order-button"
+uid = "99b75430-d983-885c-0bf5-8d6f9d2785cfb1eca5ee"
+
+[[extensions.targeting]]
+module = "./src/CancelOrderButton.jsx"
+target = "purchase.thank-you.block.render"
+
+[extensions.capabilities]
+# Required: allows the extension to make fetch() calls to your app backend
+network_access = true
