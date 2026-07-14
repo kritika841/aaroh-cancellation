@@ -1,6 +1,6 @@
 client_id = "b87c8c0b72982d09b5c2613d5aea8125"
 name = "aaroh-cancellation"
-application_url = "http://localhost:3000"
+application_url = "https://aaroh-cancellation.onrender.com"
 embedded = true
 
 [webhooks]
@@ -10,7 +10,7 @@ api_version = "2026-10"
 scopes = "read_orders,write_orders"
 
 [auth]
-redirect_urls = [ "http://localhost:3000/callback" ]
+redirect_urls = [ "https://aaroh-cancellation.onrender.com/callback" ]
 
 [build]
 automatically_update_urls_on_dev = true

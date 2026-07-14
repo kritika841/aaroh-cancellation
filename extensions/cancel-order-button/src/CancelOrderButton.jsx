@@ -39,7 +39,7 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 // ⚠️  Replace this with your deployed app's public HTTPS URL before going live
 // ─────────────────────────────────────────────────────────────────────────────
-const APP_URL = "__APP_URL__";
+const APP_URL = "https://aaroh-cancellation.onrender.com";
 const CANCEL_ENDPOINT = `${APP_URL}/api/cancel-order`;
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
